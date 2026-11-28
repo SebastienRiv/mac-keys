@@ -1,0 +1,24 @@
+#!/bin/sh
+# Ask which Mac keyboard layout to use. Runs before the package is unpacked,
+# so it must not rely on files shipped by the package.
+set -e
+. /usr/share/debconf/confmodule
+
+db_fget mac-keys/layout seen || true
+if [ "$RET" = "false" ]; then
+    XKBLAYOUT=""; XKBVARIANT=""
+    if [ -r /etc/default/keyboard ]; then
+        XKBLAYOUT=$(sed -n 's/^XKBLAYOUT="\{0,1\}\([^",]*\).*/\1/p' /etc/default/keyboard)
+        XKBVARIANT=$(sed -n 's/^XKBVARIANT="\{0,1\}\([^",]*\).*/\1/p' /etc/default/keyboard)
+    fi
+    case "$XKBLAYOUT" in
+        fr|be|us|gb|de|at|es|it|pt|nl|se|no|dk|fi) DEFAULT="$XKBLAYOUT" ;;
+        ch) case "$XKBVARIANT" in fr*) DEFAULT=ch-fr ;; *) DEFAULT=ch-de ;; esac ;;
+        *) DEFAULT=keep ;;
+    esac
+    db_set mac-keys/layout "$DEFAULT"
+fi
+
+db_input high mac-keys/layout || true
+db_go || true
+exit 0

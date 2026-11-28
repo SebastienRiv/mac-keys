@@ -1,0 +1,14 @@
+mac-keys (2.0.0) stable; urgency=medium
+
+  * Ask for the keyboard language at install time and set the matching
+    Mac layout (system-wide and for logged-in GNOME users).
+  * New `mac-keys` command: status, list, set-layout, apply.
+  * Terminal copy/paste shortcuts set per user (Ptyxis, GNOME Terminal).
+
+ -- SebastienRiv <SebastienRiv@users.noreply.github.com>  Sat, 28 Nov 2026 17:00:00 +0100
+
+mac-keys (1.0.0) stable; urgency=medium
+
+  * First version: macOS shortcuts with keyd.
+
+ -- SebastienRiv <SebastienRiv@users.noreply.github.com>  Sat, 28 Nov 2026 16:30:00 +0100

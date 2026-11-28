@@ -1,0 +1,271 @@
+#!/usr/bin/python3 -I
+"""mac-keys — macOS keyboard behaviour on Linux.
+
+Commands:
+  mac-keys status               show the configured layout and service state
+  mac-keys list                 list the layouts you can choose
+  sudo mac-keys set-layout ID   change the layout (system + logged-in users)
+  mac-keys apply [--if-needed]  apply the layout and terminal shortcuts to
+                                the current user (run at login automatically)
+"""
+
+import ast
+import os
+import pwd
+import subprocess
+import sys
+
+VERSION = "@VERSION@"
+SHARE = "/usr/share/mac-keys"
+LAYOUTS_FILE = os.path.join(SHARE, "layouts.tsv")
+SYSTEM_STATE = "/etc/mac-keys/layout"
+USER_STATE = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+    "mac-keys", "applied")
+
+FR = os.environ.get("LANG", "").startswith("fr") or \
+    os.environ.get("LANGUAGE", "").startswith("fr")
+QUIET = False
+
+
+def say(en, fr=None):
+    if not QUIET:
+        print(fr if (FR and fr) else en)
+
+
+def warn(en, fr=None):
+    print("mac-keys: " + (fr if (FR and fr) else en), file=sys.stderr)
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+# ---------------------------------------------------------------- layouts
+
+def load_layouts():
+    layouts = {}
+    with open(LAYOUTS_FILE, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            ident, layout, variant, en, fr = line.rstrip("\n").split("\t")
+            layouts[ident] = {
+                "layout": None if layout == "-" else layout,
+                "variant": None if variant == "-" else variant,
+                "label": fr if FR else en,
+            }
+    return layouts
+
+
+def xkb_name(entry):
+    """'fr+mac' style name used by GNOME input sources."""
+    if entry["variant"]:
+        return "%s+%s" % (entry["layout"], entry["variant"])
+    return entry["layout"]
+
+
+def configured_layout():
+    try:
+        with open(SYSTEM_STATE, encoding="utf-8") as f:
+            return f.read().strip() or "keep"
+    except OSError:
+        return "keep"
+
+
+# ---------------------------------------------------------------- gsettings
+
+def has_schema(schema):
+    r = run(["gsettings", "list-schemas"])
+    return r.returncode == 0 and schema in r.stdout.split()
+
+
+def gget(schema, key):
+    r = run(["gsettings", "get", schema, key])
+    if r.returncode != 0:
+        return None
+    text = r.stdout.strip()
+    if text.startswith("@"):          # typed empty value, e.g. "@a(ss) []"
+        text = text.split(" ", 1)[1]
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return text
+
+
+def gset(schema, key, value):
+    r = run(["gsettings", "set", schema, key, value])
+    if r.returncode != 0:
+        warn("could not set %s %s: %s" % (schema, key, r.stderr.strip()))
+    return r.returncode == 0
+
+
+def apply_input_source(entry):
+    schema = "org.gnome.desktop.input-sources"
+    if not has_schema(schema):
+        say("GNOME not detected: layout left to the system setting.",
+            "GNOME non détecté : la disposition reste celle du système.")
+        return
+    target = ("xkb", xkb_name(entry))
+    base = entry["layout"]
+    old = gget(schema, "sources") or []
+    # Put the Mac layout first; drop other variants of the same language;
+    # keep everything else (other languages, input methods).
+    kept = [tuple(s) for s in old
+            if not (s[0] == "xkb" and s[1].split("+")[0] == base)]
+    sources = [target] + [s for s in kept if s != target]
+    gset(schema, "sources", repr(sources))
+    gset(schema, "mru-sources", repr([target]))
+    # Make the right Option key a third-level key too (already the case for
+    # most Mac variants, harmless otherwise).
+    opts = list(gget(schema, "xkb-options") or [])
+    if not any(o.startswith("lv3:") for o in opts):
+        gset(schema, "xkb-options", repr(opts + ["lv3:ralt_switch"]))
+
+
+def apply_terminals():
+    # ⌘C / ⌘V are sent as Ctrl+Insert / Shift+Insert: teach terminals.
+    if has_schema("org.gnome.Ptyxis.Shortcuts"):
+        gset("org.gnome.Ptyxis.Shortcuts", "copy-clipboard", "'<ctrl>Insert'")
+        gset("org.gnome.Ptyxis.Shortcuts", "paste-clipboard", "'<shift>Insert'")
+    if has_schema("org.gnome.Terminal.Legacy.Keybindings"):
+        s = "org.gnome.Terminal.Legacy.Keybindings:" \
+            "/org/gnome/terminal/legacy/keybindings/"
+        gset(s, "copy", "'<Primary>Insert'")
+        gset(s, "paste", "'<Shift>Insert'")
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_list(_args):
+    current = configured_layout()
+    for ident, e in load_layouts().items():
+        mark = "*" if ident == current else " "
+        xkb = xkb_name(e) if e["layout"] else ""
+        print("%s %-6s %-48s %s" % (mark, ident, e["label"], xkb))
+
+
+def cmd_status(_args):
+    layouts = load_layouts()
+    ident = configured_layout()
+    label = layouts.get(ident, {}).get("label", ident)
+    keyd = run(["systemctl", "is-active", "keyd"]).stdout.strip() or "?"
+    say("mac-keys %s" % VERSION)
+    say("Layout       : %s (%s)" % (label, ident),
+        "Disposition  : %s (%s)" % (label, ident))
+    say("keyd service : %s" % keyd, "Service keyd : %s" % keyd)
+    if has_schema("org.gnome.desktop.input-sources"):
+        say("Your session : %s" % gget("org.gnome.desktop.input-sources",
+                                       "sources"),
+            "Ta session   : %s" % gget("org.gnome.desktop.input-sources",
+                                       "sources"))
+
+
+def cmd_apply(args):
+    if os.geteuid() == 0 and not os.environ.get("MAC_KEYS_ALLOW_ROOT"):
+        warn("'apply' is per-user: run it without sudo.",
+             "« apply » s'applique à ton utilisateur : lance-le sans sudo.")
+        return 1
+    ident = configured_layout()
+    stamp = "%s %s" % (VERSION, ident)
+    if "--if-needed" in args:
+        try:
+            with open(USER_STATE, encoding="utf-8") as f:
+                if f.read().strip() == stamp:
+                    return 0
+        except OSError:
+            pass
+    layouts = load_layouts()
+    entry = layouts.get(ident)
+    if entry and entry["layout"]:
+        apply_input_source(entry)
+    apply_terminals()
+    os.makedirs(os.path.dirname(USER_STATE), exist_ok=True)
+    with open(USER_STATE, "w", encoding="utf-8") as f:
+        f.write(stamp + "\n")
+    say("Applied: %s" % (entry["label"] if entry else ident),
+        "Appliqué : %s" % (entry["label"] if entry else ident))
+    return 0
+
+
+def apply_for_logged_in_users():
+    """Run 'mac-keys apply' inside every open graphical session."""
+    r = run(["loginctl", "list-users", "--no-legend"])
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not parts[0].isdigit():
+            continue
+        uid, name = int(parts[0]), parts[1]
+        bus = "/run/user/%d/bus" % uid
+        if uid < 1000 or not os.path.exists(bus):
+            continue
+        home = pwd.getpwuid(uid).pw_dir
+        env = ["env", "HOME=" + home, "XDG_RUNTIME_DIR=/run/user/%d" % uid,
+               "DBUS_SESSION_BUS_ADDRESS=unix:path=" + bus,
+               "LANG=" + os.environ.get("LANG", "C.UTF-8")]
+        res = run(["runuser", "-u", name, "--"] + env +
+                  ["/usr/bin/mac-keys", "apply", "--quiet"])
+        if res.returncode == 0:
+            say("  → %s: OK" % name)
+        else:
+            warn("%s: %s" % (name, res.stderr.strip()))
+
+
+def set_system_layout(ident):
+    layouts = load_layouts()
+    entry = layouts[ident]
+    os.makedirs(os.path.dirname(SYSTEM_STATE), exist_ok=True)
+    with open(SYSTEM_STATE, "w", encoding="utf-8") as f:
+        f.write(ident + "\n")
+    if entry["layout"]:
+        # System-wide default (login screen, new users, text console).
+        r = run(["localectl", "set-x11-keymap", entry["layout"], "pc105",
+                 entry["variant"] or "", "lv3:ralt_switch"])
+        if r.returncode != 0:
+            warn("localectl: " + r.stderr.strip())
+    say("Layout: %s" % entry["label"], "Disposition : %s" % entry["label"])
+
+
+def cmd_set_layout(args):
+    flags = [a for a in args if a.startswith("--")]
+    args = [a for a in args if not a.startswith("--")]
+    layouts = load_layouts()
+    if len(args) != 1 or args[0] not in layouts:
+        warn("usage: sudo mac-keys set-layout ID   (see: mac-keys list)",
+             "usage : sudo mac-keys set-layout ID   (voir : mac-keys list)")
+        return 2
+    if os.geteuid() != 0:
+        warn("this command needs sudo.", "cette commande demande sudo.")
+        return 1
+    ident = args[0]
+    set_system_layout(ident)
+    if "--no-debconf" not in flags:
+        subprocess.run(["debconf-set-selections"], text=True,
+                       input="mac-keys mac-keys/layout select %s\n" % ident,
+                       capture_output=True)
+    apply_for_logged_in_users()
+    return 0
+
+
+def main(argv):
+    global QUIET
+    if "--quiet" in argv:
+        QUIET = True
+        argv = [a for a in argv if a != "--quiet"]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if argv[0] in ("-V", "--version"):
+        print(VERSION)
+        return 0
+    commands = {"list": cmd_list, "status": cmd_status, "apply": cmd_apply,
+                "set-layout": cmd_set_layout}
+    if argv[0] not in commands:
+        warn("unknown command: %s (try: mac-keys --help)" % argv[0],
+             "commande inconnue : %s (essaie : mac-keys --help)" % argv[0])
+        return 2
+    return commands[argv[0]](argv[1:]) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

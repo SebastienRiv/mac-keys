@@ -1,0 +1,20 @@
+# id	xkb_layout	xkb_variant	label_en	label_fr
+# xkb_variant "-" means: no Mac variant exists, use the standard layout.
+# Labels must not contain commas (debconf limitation).
+keep	-	-	Keep my current layout (shortcuts only)	Garder ma disposition actuelle (raccourcis uniquement)
+fr	fr	mac	French (France)	Français (France)
+be	be	-	French (Belgium)	Français (Belgique)
+ch-fr	ch	fr_mac	French (Switzerland)	Français (Suisse)
+ch-de	ch	de_mac	German (Switzerland)	Allemand (Suisse)
+us	us	mac	English (US)	Anglais (États-Unis)
+gb	gb	mac	English (UK)	Anglais (Royaume-Uni)
+de	de	mac	German (Germany)	Allemand (Allemagne)
+at	at	mac	German (Austria)	Allemand (Autriche)
+es	es	-	Spanish	Espagnol
+it	it	mac	Italian	Italien
+pt	pt	mac	Portuguese	Portugais
+nl	nl	mac	Dutch	Néerlandais
+se	se	mac	Swedish	Suédois
+no	no	mac	Norwegian	Norvégien
+dk	dk	mac	Danish	Danois
+fi	fi	mac	Finnish	Finnois

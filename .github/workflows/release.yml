@@ -1,0 +1,44 @@
+name: Build package
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev lintian
+
+      - name: Check
+        run: make check
+
+      - name: Build .deb
+        run: make deb
+
+      - name: Lintian
+        run: lintian --no-tag-display-limit --suppress-tags no-manual-page,initial-upload-closes-no-bugs dist/*.deb || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-keys-deb
+          path: dist/*.deb
+
+      - name: Stable file name for install.sh
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: cp dist/mac-keys_*_all.deb dist/mac-keys_all.deb
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
+          generate_release_notes: true

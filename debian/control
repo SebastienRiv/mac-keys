@@ -1,0 +1,18 @@
+Package: mac-keys
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Depends: keyd (>= 2.4), python3, debconf (>= 0.5) | debconf-2.0, systemd
+Installed-Size: @SIZE@
+Maintainer: SebastienRiv <SebastienRiv@users.noreply.github.com>
+Homepage: https://github.com/SebastienRiv/mac-keys
+Description: macOS keyboard layout and shortcuts for Linux
+ Makes a Mac keyboard behave on Linux like it does on macOS, for example
+ in a virtual machine (UTM, Parallels, VMware) or on Linux installed on a Mac:
+  - Command works like Ctrl: Cmd+C, Cmd+V, Cmd+Z, Cmd+Tab, Cmd+Space...
+  - copy/paste with Cmd also works in the terminal;
+  - Option types the special characters of the Mac layout (Option+N = ~);
+  - Option+arrows and Cmd+arrows move by word / line.
+ At install time it asks for your keyboard language and sets the matching
+ Mac layout. Built on keyd, works on Wayland and X11.

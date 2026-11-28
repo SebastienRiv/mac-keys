@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=mac-keys
+Comment=Apply the Mac keyboard layout and terminal shortcuts for this user
+Exec=/usr/bin/mac-keys apply --if-needed --quiet
+NoDisplay=true
+X-GNOME-AutoRestart=false

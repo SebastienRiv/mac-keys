@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+dpkg-maintscript-helper rm_conffile /etc/keyd/mac-keys.conf 1.0.1~ mac-keys -- "$@"
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    # Our keyd config is gone (or disabled): let keyd forget it.
+    if command -v keyd >/dev/null 2>&1; then
+        keyd reload >/dev/null 2>&1 || systemctl restart keyd 2>/dev/null || true
+    fi
+fi
+
+if [ "$1" = "purge" ]; then
+    rm -f /etc/mac-keys/layout
+    rmdir --ignore-fail-on-non-empty /etc/mac-keys 2>/dev/null || true
+    if [ -e /usr/share/debconf/confmodule ]; then
+        . /usr/share/debconf/confmodule
+        db_purge || true
+    fi
+fi
+exit 0

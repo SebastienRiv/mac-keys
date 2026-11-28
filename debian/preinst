@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# 1.0.0 shipped /etc/keyd/mac-keys.conf as a conffile; it is now a symlink
+# to /etc/mac-keys/keyd.conf (so that "apt remove" really turns keyd off).
+dpkg-maintscript-helper rm_conffile /etc/keyd/mac-keys.conf 1.0.1~ mac-keys -- "$@"
+exit 0

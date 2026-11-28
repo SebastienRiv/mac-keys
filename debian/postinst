@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+. /usr/share/debconf/confmodule
+
+dpkg-maintscript-helper rm_conffile /etc/keyd/mac-keys.conf 1.0.1~ mac-keys -- "$@"
+
+if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
+    db_get mac-keys/layout || RET=keep
+    LAYOUT="${RET:-keep}"
+    # Stop talking to debconf before running commands that print things.
+    db_stop
+
+    mac-keys set-layout --no-debconf "$LAYOUT" || true
+
+    systemctl enable keyd >/dev/null 2>&1 || true
+    if systemctl is-active --quiet keyd; then
+        keyd reload >/dev/null 2>&1 || systemctl restart keyd || true
+    else
+        systemctl restart keyd || true
+    fi
+fi
+exit 0
