@@ -1,3 +1,9 @@
+mac-keys (2.0.1) stable; urgency=low
+
+  * Mark the autostart entry as a conffile (lintian).
+
+ -- SebastienRiv <SebastienRiv@users.noreply.github.com>  Sat, 28 Nov 2026 17:10:00 +0100
+
 mac-keys (2.0.0) stable; urgency=medium
 
   * Ask for the keyboard language at install time and set the matching
